@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My advent tracker, December 2026</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --text: #1d2230; --muted: #5d6475; --line: #e2ddd2;
+    --accent: #b3261e; --link: #1a56b0;
+    --done: #1b7a43; --done-bg: #e3f4ea; --track: #ebe7dd; --off: #b7bcc8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171f; --card: #1c212c; --text: #e8eaf0; --muted: #9ba3b6; --line: #2c3342;
+      --accent: #ff8a80; --link: #8ab4f8;
+      --done: #7ddba0; --done-bg: #173524; --track: #2a303d; --off: #555d6e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  button.card { font: inherit; color: inherit; text-align: left; padding: 0; cursor: pointer; overflow: hidden;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column;
+    transition: transform .12s, box-shadow .12s; }
+  button.card:hover, button.card:focus-visible { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.12); outline: none; border-color: var(--muted); }
+  .pic { width: 100%; aspect-ratio: 1200 / 630; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 2.2rem; font-weight: 700; letter-spacing: .04em; overflow: hidden; }
+  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .body { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; width: 100%; }
+  .body h2 { margin: 0; font-size: 1.05rem; line-height: 1.3; }
+  .body p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+  .prog { margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 10px; font-size: 0.84rem; color: var(--muted); }
+  .bar { flex: 1; height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--done); border-radius: 99px; }
+  .complete .prog { color: var(--done); font-weight: 600; }
+
+  dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text);
+    padding: 0; width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  .dhead { padding: 16px 18px 10px; display: flex; gap: 12px; align-items: flex-start; }
+  .dhead h2 { margin: 0; font-size: 1.15rem; line-height: 1.3; flex: 1; }
+  .close { font: inherit; font-size: 1.3rem; line-height: 1; width: 30px; height: 30px; border: 0; border-radius: 50%;
+    background: transparent; color: var(--muted); cursor: pointer; }
+  .close:hover { background: var(--track); color: var(--text); }
+  .dbody { padding: 0 18px 18px; }
+  .dmeta { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
+  .dmeta a { color: var(--link); text-decoration: none; } .dmeta a:hover { text-decoration: underline; }
+  .month { font-weight: 600; margin: 14px 0 6px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .cal .wd { font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); text-align: center; padding-bottom: 2px; }
+  .cal .d { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 9px;
+    font: inherit; font-size: 0.95rem; border: 1px solid transparent; background: transparent; color: var(--off); padding: 0; }
+  .cal button.d { cursor: pointer; color: var(--text); background: var(--bg); border-color: var(--line); font-weight: 600; }
+  .cal button.d:hover { border-color: var(--muted); }
+  .cal button.d[aria-pressed="true"] { background: var(--done); border-color: var(--done); color: var(--card); }
+  .cal .today { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .legend { margin-top: 14px; font-size: 0.82rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>My advent<span>…</span> tracker</h1>
+  <p class="sub">December 2026. Click an event to open its calendar and mark days done. <span id="total"></span></p>
+  <div class="grid" id="out"></div>
+</div>
+
+<dialog id="dlg" aria-labelledby="dtitle">
+  <div class="dhead"><h2 id="dtitle"></h2><button class="close" id="dclose" aria-label="Close">×</button></div>
+  <div class="dbody" id="dbody"></div>
+</dialog>
+
+<script>
+// s, e: first and last day (ISO)   step: 2 = every other day   img: preview image from the event page
+const BP = "https://breakpoint.games/g/", OG = "https://breakpoint.games/og/game/";
+const E = [
+  {n:"Advent of Cyber 2026", u:"https://tryhackme.com/adventofcyber26", t:"Security", s:"2026-12-01", e:"2026-12-24",
+   img:"https://tryhackme.com/img/meta/landings/adventofcyber26-share-og.jpg",
+   w:"TryHackMe's daily guided security tasks, released at 4 pm GMT."},
+  {n:"Advent of SQL", u:"https://www.dbpro.app/advent-of-sql", t:"SQL", s:"2026-12-01", e:"2026-12-24",
+   w:"24 SQL puzzles, one a day, with the answers hidden in the tables."},
+  {n:"Advent of Code", u:"https://adventofcode.com/2026", t:"Algorithms", s:"2026-12-01", e:"2026-12-12",
+   w:"12 algorithm puzzles in any language. Early days are easy, later ones get hard."},
+  {n:"Advent of Cloud Native", u:"https://aocn.dev/", t:"DevOps", s:"2026-12-01", e:"2026-12-23", step:2, img:"https://aocn.dev/social.png",
+   w:"12 CNCF projects: a maintainer interview and a small hands-on challenge every other day."},
+  {n:"Advent of Outages", u:"https://petalformllc.com/apps/infrasim/advent/", t:"System design", s:"2026-12-01", e:"2026-12-24",
+   img:"https://petalformllc.com/img/infrasim/advent-og.png",
+   w:"One broken system a day. You change the architecture while traffic runs."},
+  {n:"Advent of Pwn", u:BP+"advent-of-pwn", t:"Security", s:"2026-12-01", e:"2026-12-24", img:OG+"advent-of-pwn",
+   w:"One Santa-themed binary, web or VM exploitation challenge a day."},
+  {n:"Polar Post Advent Calendar 2026", u:"https://adventcalendar.dev/en", t:"Coding", s:"2026-12-01", e:"2026-12-25",
+   w:"24 coding challenges wrapped in a mail-delivery story."},
+  {n:"Advent of Microarchitecture", u:"https://xania.org/202611/advent-of-what", t:"CPU internals", s:"2026-12-01", e:"2026-12-25",
+   w:"A short video every morning on CPU microarchitecture, by Matt Godbolt."}
+];
+
+const KEY = "advent-2026-done";
+let done = {};
+try { done = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch {} };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const TODAY = iso(new Date());
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const HUES = [355, 150, 215, 30, 275, 185, 330, 95];
+
+function days(ev) {
+  const out = [], end = parse(ev.e);
+  for (const d = parse(ev.s); d <= end; d.setDate(d.getDate() + (ev.step || 1))) out.push(iso(d));
+  return out;
+}
+E.forEach(ev => { ev.days = days(ev); ev.set = new Set(ev.days); });
+const count = ev => (done[ev.n] || []).filter(d => ev.set.has(d)).length;
+const short = s => { const d = parse(s); return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`; };
+const range = ev => `${short(ev.s)} – ${short(ev.e)}${ev.step === 2 ? ", every other day" : ""}`;
+const initials = n => n.replace(/\b(of|the|in)\b/gi, "").replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean).slice(0, 3).map(w => w[0].toUpperCase()).join("");
+
+function banner(ev, i) {
+  const h = HUES[i % HUES.length];
+  const img = ev.img ? `<img src="${esc(ev.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+  return `<div class="pic" style="background:linear-gradient(135deg,hsl(${h} 55% 38%),hsl(${(h + 40) % 360} 60% 24%))">${img || esc(initials(ev.n))}</div>`;
+}
+
+function renderCards() {
+  let all = 0, got = 0;
+  document.getElementById("out").innerHTML = E.map((ev, i) => {
+    const c = count(ev), n = ev.days.length; all += n; got += c;
+    return `<button class="card${c === n ? " complete" : ""}" data-i="${i}">
+      ${banner(ev, i)}
+      <div class="body">
+        <h2>${esc(ev.n)}</h2>
+        <p>${esc(ev.t)} · ${esc(range(ev))}</p>
+        <p>${esc(ev.w)}</p>
+        <div class="prog"><div class="bar"><i style="width:${n ? c / n * 100 : 0}%"></i></div><span>${c} / ${n} days${c === n ? " ✓" : ""}</span></div>
+      </div>
+    </button>`;
+  }).join("");
+  document.getElementById("total").textContent = `${got} of ${all} days done across ${E.length} events.`;
+}
+
+let cur = null;
+function renderDialog() {
+  const ev = E[cur], mine = new Set(done[ev.n] || []);
+  document.getElementById("dtitle").textContent = ev.n;
+  let html = `<div class="dmeta"><span>${count(ev)} / ${ev.days.length} days done</span><a href="${esc(ev.u)}" target="_blank" rel="noopener">Open event ↗</a></div>`;
+  const first = parse(ev.s), last = parse(ev.e);
+  for (let m = new Date(first.getFullYear(), first.getMonth(), 1); m <= last; m.setMonth(m.getMonth() + 1)) {
+    html += `<div class="month">${MONTHS[m.getMonth()]} ${m.getFullYear()}</div><div class="cal">`
+      + ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w => `<span class="wd">${w}</span>`).join("")
+      + "<span></span>".repeat((m.getDay() + 6) % 7);
+    const len = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    for (let d = 1; d <= len; d++) {
+      const k = `${m.getFullYear()}-${pad(m.getMonth() + 1)}-${pad(d)}`, t = k === TODAY ? " today" : "";
+      html += ev.set.has(k)
+        ? `<button class="d${t}" data-d="${k}" aria-pressed="${mine.has(k)}" aria-label="${d} ${MONTHS[m.getMonth()]}">${d}</button>`
+        : `<span class="d${t}">${d}</span>`;
+    }
+    html += "</div>";
+  }
+  html += `<p class="legend">Click a day to mark it done; click again to undo. Green = done. Greyed-out days are not part of this event. Red outline = today.</p>`;
+  document.getElementById("dbody").innerHTML = html;
+}
+
+const dlg = document.getElementById("dlg");
+document.getElementById("out").addEventListener("click", ev => {
+  const b = ev.target.closest("button.card");
+  if (!b) return;
+  cur = +b.dataset.i; renderDialog(); dlg.showModal();
+});
+document.getElementById("dbody").addEventListener("click", ev => {
+  const b = ev.target.closest("button.d");
+  if (!b) return;
+  const name = E[cur].n, k = b.dataset.d, s = new Set(done[name] || []);
+  s.has(k) ? s.delete(k) : s.add(k);
+  done[name] = [...s].sort(); save();
+  renderDialog(); renderCards();
+  document.querySelector(`#dbody button.d[data-d="${k}"]`).focus();
+});
+document.getElementById("dclose").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", ev => { if (ev.target === dlg) dlg.close(); });
+renderCards();
+</script>
+</body>
+</html>
